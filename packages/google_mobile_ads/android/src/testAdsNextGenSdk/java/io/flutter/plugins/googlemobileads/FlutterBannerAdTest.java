@@ -20,7 +20,11 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -31,6 +35,7 @@ import com.google.android.libraries.ads.mobile.sdk.banner.AdView;
 import com.google.android.libraries.ads.mobile.sdk.banner.BannerAd;
 import com.google.android.libraries.ads.mobile.sdk.banner.BannerAdRequest;
 import com.google.android.libraries.ads.mobile.sdk.common.AdLoadCallback;
+import com.google.android.libraries.ads.mobile.sdk.common.LoadAdError;
 import io.flutter.plugin.common.MethodChannel;
 import java.util.Arrays;
 import java.util.List;
@@ -54,7 +59,7 @@ public class FlutterBannerAdTest {
   @Before
   public void setup() {
     context = ApplicationProvider.getApplicationContext();
-    manager = new AdInstanceManager(mock(MethodChannel.class));
+    manager = spy(new AdInstanceManager(mock(MethodChannel.class)));
     request = new FlutterAdRequest.Builder().setRequestAgent("test").build();
 
     mockAdView = mock(AdView.class);
@@ -189,5 +194,35 @@ public class FlutterBannerAdTest {
   public void getAdSize_beforeLoad_returnsNull() {
     assertNull(createBannerAd(new FlutterAdSize(320, 50)).getAdSize());
   }
-}
 
+  @SuppressWarnings("unchecked")
+  private AdLoadCallback<BannerAd> loadAndCaptureCallback(FlutterBannerAd bannerAd) {
+    bannerAd.load();
+    ArgumentCaptor<AdLoadCallback<BannerAd>> captor = ArgumentCaptor.forClass(AdLoadCallback.class);
+    verify(mockAdView).loadAd(any(BannerAdRequest.class), captor.capture());
+    return captor.getValue();
+  }
+
+  @Test
+  public void onAdLoaded_beforeActivityAttached_destroysAdAndReportsFailure() {
+    // No activity: the plugin has not been attached to one yet.
+    AdLoadCallback<BannerAd> callback =
+        loadAndCaptureCallback(createBannerAd(new FlutterAdSize(320, 50)));
+
+    callback.onAdLoaded(mockBannerAd);
+
+    // Dart's load must be answered, or it waits for this banner forever.
+    verify(mockBannerAd).destroy();
+    verify(manager)
+        .onAdFailedToLoad(
+            eq(1),
+            eq(
+                new FlutterAd.FlutterLoadAdError(
+                    LoadAdError.ErrorCode.INTERNAL_ERROR.getValue(),
+                    AdInstanceManager.NEXT_GEN_DOMAIN,
+                    "Banner ad loaded before the plugin was attached to an activity.",
+                    null)));
+    verify(manager, never()).onAdLoaded(anyInt(), any());
+    verify(mockAdView, never()).registerBannerAd(any(), any());
+  }
+}
