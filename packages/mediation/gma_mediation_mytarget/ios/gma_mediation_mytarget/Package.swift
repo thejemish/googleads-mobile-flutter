@@ -6,7 +6,7 @@ import PackageDescription
 let package = Package(
   name: "gma_mediation_mytarget",
   platforms: [
-    .iOS("13.0")
+    .iOS("14.0")
   ],
   products: [
     .library(
@@ -18,7 +18,7 @@ let package = Package(
     .package(name: "FlutterFramework", path: "../FlutterFramework"),
     .package(
       url: "https://github.com/googleads/googleads-mobile-ios-mediation-mytarget.git",
-      from: "5.48.000"),
+      from: "5.49.000"),
   ],
   targets: [
     .target(
